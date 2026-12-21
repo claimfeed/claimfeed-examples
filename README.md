@@ -14,7 +14,7 @@ cd claimfeed-examples
 python3 claimfeed_sync.py csv claims.csv
 ```
 
-The tool says on stderr that it is using the sample key. You can also run it without cloning, for example `pipx run --spec . claimfeed-sync csv claims.csv` or `uv run claimfeed_sync.py csv claims.csv` from the checkout.
+The tool says on stderr that it is using the sample key. From the checkout you can also run it as an installed command, for example `pipx run --spec . claimfeed-sync csv claims.csv` or `uv run claimfeed_sync.py csv claims.csv`.
 
 To read your own claims, sign in at https://claimfeed.app, connect your insurer, create a key on your account page, and set it:
 

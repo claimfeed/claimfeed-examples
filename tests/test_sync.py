@@ -173,8 +173,12 @@ class TestKeyAndErrors(FakeServerCase):
         self.assertIn("sample key", err)
         self.assertEqual(State.seen_auth[0], "Bearer " + cs.SAMPLE_KEY)
 
+    def test_env_key_second_name(self):
+        self.run_cli("json", "--base-url", self.base, env={"CLAIMFEED_API_KEY": "cfk_other"})
+        self.assertEqual(State.seen_auth[0], "Bearer cfk_other")
+
     def test_env_key(self):
-        _, _, err = self.run_cli("json", "--base-url", self.base, env={"CLAIMFEED_API_KEY": "cfk_secret123"})
+        _, _, err = self.run_cli("json", "--base-url", self.base, env={"CLAIMFEED_KEY": "cfk_secret123", "CLAIMFEED_API_KEY": "cfk_other"})
         self.assertEqual(State.seen_auth[0], "Bearer cfk_secret123")
         self.assertNotIn("sample key", err)
         self.assertNotIn("cfk_secret123", err)

@@ -251,7 +251,7 @@ def write_json_lines(claims: list[dict], stream) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
-    common.add_argument("--key", help="ClaimFeed API key (default: CLAIMFEED_API_KEY, else the published sample key)")
+    common.add_argument("--key", help="ClaimFeed API key (default: CLAIMFEED_KEY or CLAIMFEED_API_KEY, else the published sample key)")
     common.add_argument("--base-url", default=DEFAULT_BASE_URL, help="API address (default: %(default)s)")
     common.add_argument("--from-year", type=int, help="read year by year, back to this year (for accounts with 2,000 or more claims)")
     parser = argparse.ArgumentParser(
@@ -274,7 +274,7 @@ def run(argv: list[str], environ=None, stdout=None, stderr=None, sleep=time.slee
     stdout = sys.stdout if stdout is None else stdout
     stderr = sys.stderr if stderr is None else stderr
     args = build_parser().parse_args(argv)
-    key = args.key or environ.get("CLAIMFEED_API_KEY")
+    key = args.key or environ.get("CLAIMFEED_KEY") or environ.get("CLAIMFEED_API_KEY")
     if not key:
         key = SAMPLE_KEY
         print(

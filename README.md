@@ -19,10 +19,10 @@ The tool says on stderr that it is using the sample key. You can also run it wit
 To read your own claims, sign in at https://claimfeed.app, connect your insurer, create a key on your account page, and set it:
 
 ```
-export CLAIMFEED_API_KEY="cfk_..."
+export CLAIMFEED_KEY="cfk_..."
 ```
 
-You can pass `--key` instead. The key is sent only in the `Authorization` header and is never printed. Treat it like a password.
+`CLAIMFEED_API_KEY` is accepted as a second name. You can pass `--key` instead. The key is sent only in the `Authorization` header and is never printed. Treat it like a password.
 
 ## Commands
 
@@ -47,7 +47,7 @@ If something goes wrong, the tool prints one line to stderr and exits with statu
 Run it once a day with your own key:
 
 ```
-17 6 * * *  CLAIMFEED_API_KEY=cfk_... /usr/bin/python3 /home/you/claimfeed-examples/claimfeed_sync.py sqlite /home/you/claims.db
+17 6 * * *  CLAIMFEED_KEY=cfk_... /usr/bin/python3 /home/you/claimfeed-examples/claimfeed_sync.py sqlite /home/you/claims.db
 ```
 
 ClaimFeed checks your insurer about once a day after the first 60 days, so a daily run is enough.

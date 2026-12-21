@@ -5,3 +5,4 @@ dist/
 build/
 *.db
 claims.csv
+uv.lock

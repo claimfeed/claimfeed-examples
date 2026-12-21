@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "claimfeed-sync"
+version = "0.1.0"
+description = "Copy your ClaimFeed health insurance claims to CSV, SQLite or JSON lines."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+dependencies = []
+
+[project.scripts]
+claimfeed-sync = "claimfeed_sync:main"
+
+[tool.setuptools]
+py-modules = ["claimfeed_sync"]

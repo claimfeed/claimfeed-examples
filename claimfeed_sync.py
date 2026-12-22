@@ -40,6 +40,8 @@ COLUMNS = [
     "line_items",
 ]
 
+SQLITE_COLUMNS = COLUMNS + ["data", "first_seen", "last_changed"]
+
 
 class SyncError(Exception):
     """An error with a one-line message fit to show to a person."""
@@ -49,9 +51,35 @@ class TooManyClaims(SyncError):
     """The server refused a range because 2,000 or more claims matched."""
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Leave a redirect as an error, so the key is never sent on to another address."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def _opener(base_url: str) -> urllib.request.OpenerDirector:
+    """Check the address before any key is sent to it, and build the opener for it."""
+    try:
+        parts = urllib.parse.urlsplit(base_url)
+        host = parts.hostname
+        parts.port  # raises ValueError if the port is not a number
+    except ValueError:
+        host = None
+    if not host or "@" in parts.netloc:
+        raise SyncError("The --base-url is not a usable address.")
+    if parts.scheme == "https":
+        return urllib.request.build_opener(_NoRedirect)
+    if parts.scheme == "http" and host in ("localhost", "127.0.0.1"):
+        # No proxy: plain http must not leave this machine.
+        return urllib.request.build_opener(_NoRedirect, urllib.request.ProxyHandler({}))
+    raise SyncError("The --base-url must start with https:// (http:// is allowed only for localhost).")
+
+
 class Client:
     def __init__(self, base_url: str, key: str, sleep=time.sleep):
         self.base_url = base_url.rstrip("/")
+        self._open = _opener(self.base_url).open
         self._key = key
         self._sleep = sleep
         self.requests = 0
@@ -75,12 +103,16 @@ class Client:
             )
             self.requests += 1
             try:
-                with urllib.request.urlopen(request, timeout=60) as answer:
+                with self._open(request, timeout=60) as answer:
                     return json.load(answer)
             except urllib.error.HTTPError as error:
                 code, message = _error_details(error)
                 error.close()
                 status = error.code
+                if 300 <= status < 400:
+                    raise SyncError(
+                        f"The server answered with a redirect ({status}). It was not followed."
+                    )
                 if status == 429:
                     wait = _retry_after(error)
                     if attempts == 1 and wait is not None and wait <= MAX_RETRY_WAIT:
@@ -201,6 +233,22 @@ def write_csv(claims: list[dict], path: str) -> None:
             writer.writerow([_cell(claim, column) for column in COLUMNS])
 
 
+def _check_layout(db: sqlite3.Connection, path: str) -> None:
+    """Refuse a database that something else laid out, before writing to it."""
+    tables = {
+        row[0]
+        for row in db.execute(
+            "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') "
+            "AND name NOT LIKE 'sqlite_%'"
+        )
+    }
+    columns = [row[1] for row in db.execute("PRAGMA table_info(claims)")]
+    if tables and columns != SQLITE_COLUMNS:
+        raise SyncError(
+            f"{path} holds a database with a different table layout. Choose another path."
+        )
+
+
 def sync_sqlite(
     claims: list[dict],
     path: str,
@@ -215,6 +263,10 @@ def sync_sqlite(
     db = sqlite3.connect(path)
     counts = {"added": 0, "updated": 0, "unchanged": 0, "removed": 0}
     try:
+        try:
+            _check_layout(db, path)
+        except sqlite3.DatabaseError as error:
+            raise SyncError(f"Could not read {path} as a database ({error}). Choose another path.")
         with db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS claims ("
@@ -315,8 +367,8 @@ def run(argv: list[str], environ=None, stdout=None, stderr=None, sleep=time.slee
             "Set CLAIMFEED_KEY or use --key to read your own.",
             file=stderr,
         )
-    client = Client(args.base_url, key, sleep=sleep)
     try:
+        client = Client(args.base_url, key, sleep=sleep)
         claims = read_all(client, args.from_year)
         if args.command == "csv":
             write_csv(claims, args.path)

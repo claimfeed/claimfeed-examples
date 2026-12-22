@@ -59,6 +59,12 @@ class Handler(BaseHTTPRequestHandler):
         State.calls += 1
         State.seen_auth.append(self.headers.get("Authorization"))
         url = urlparse(self.path)
+        if State.mode == "redirect":
+            self.send_response(302)
+            self.send_header("Location", State.redirect_to)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         q = {k: v[0] for k, v in parse_qs(url.query).items()}
         if State.mode == "401":
             return self._send(401, {"error": {"code": "invalid_api_key", "message": "no"}})
@@ -180,6 +186,32 @@ class TestCommands(FakeServerCase):
         _, _, err = self.run_cli(*args, "--prune")
         self.assertIn("1 removed", err)
 
+    def test_sqlite_refuses_another_layout(self):
+        path = os.path.join(self.tmp.name, "guide.db")
+        db = sqlite3.connect(path)
+        db.execute("CREATE TABLE claims (id TEXT PRIMARY KEY, service_date TEXT, data TEXT)")
+        db.commit()
+        db.close()
+        other = os.path.join(self.tmp.name, "other.db")
+        db = sqlite3.connect(other)
+        db.execute("CREATE TABLE notes (body TEXT)")
+        db.commit()
+        db.close()
+        text = os.path.join(self.tmp.name, "notes.txt")
+        with open(text, "w") as handle:
+            handle.write("not a database, just some text\n" * 10)
+        for target in (path, other, text):
+            with self.subTest(target=target):
+                with open(target, "rb") as handle:
+                    before = handle.read()
+                code, _, err = self.run_cli("sqlite", target, "--prune", "--base-url", self.base, "--key", "k")
+                self.assertEqual(code, 1)
+                self.assertIn(target, err)
+                self.assertIn("Choose another path", err)
+                self.assertEqual(len(err.strip().splitlines()), 1)
+                with open(target, "rb") as handle:
+                    self.assertEqual(handle.read(), before)
+
 
 class TestKeyAndErrors(FakeServerCase):
     def test_sample_key_notice_and_no_key_printed(self):
@@ -202,6 +234,36 @@ class TestKeyAndErrors(FakeServerCase):
         code, _, err = self.run_cli("json", "--base-url", self.base, "--key", "cfk_secret123\r\nx")
         self.assertEqual(code, 1)
         self.assertNotIn("cfk_secret123", err)
+
+    def test_redirect_is_not_followed(self):
+        other = HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=other.serve_forever, daemon=True).start()
+        self.addCleanup(other.server_close)
+        self.addCleanup(other.shutdown)
+        State.mode = "redirect"
+        State.redirect_to = f"http://localhost:{other.server_port}/api/v1/claims"
+        code, _, err = self.run_cli("json", "--base-url", self.base, "--key", "cfk_secret123")
+        self.assertEqual(code, 1)
+        self.assertIn("redirect (302)", err)
+        self.assertEqual(len(err.strip().splitlines()), 1)
+        self.assertNotIn("cfk_secret123", err)
+        self.assertEqual(State.calls, 1)
+
+    def test_base_url_must_be_https_or_local(self):
+        for url in (
+            "http://example.com/api/v1",
+            "http://localhost.example.com/api/v1",
+            "http://localhost@example.com/api/v1",
+            "ftp://localhost/api/v1",
+            "example.com/api/v1",
+        ):
+            with self.subTest(url=url):
+                code, _, err = self.run_cli("json", "--base-url", url, "--key", "cfk_secret123")
+                self.assertEqual(code, 1)
+                self.assertIn("--base-url", err)
+                self.assertNotIn("cfk_secret123", err)
+        for url in ("https://example.com", "http://localhost:1", "http://127.0.0.1:1"):
+            cs.Client(url, "k")
 
     def test_401(self):
         State.mode = "401"

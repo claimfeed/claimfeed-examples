@@ -55,6 +55,8 @@ class Client:
         self._key = key
         self._sleep = sleep
         self.requests = 0
+        # (first day, last day) read by read_all when it went year by year, else None
+        self.window: tuple[str, str] | None = None
 
     def get(self, path: str, params: dict | None = None) -> dict:
         url = self.base_url + path
@@ -108,6 +110,11 @@ class Client:
                 raise SyncError(f"Could not reach {self.base_url}: {error}")
             except json.JSONDecodeError:
                 raise SyncError(f"{self.base_url} did not answer with JSON.")
+            except ValueError:
+                # http.client puts the whole header, key included, in this error's text.
+                raise SyncError(
+                    "The request could not be built. Check the API key and --base-url for stray characters."
+                )
 
 
 def _error_details(error: urllib.error.HTTPError) -> tuple[str, str]:
@@ -146,7 +153,12 @@ def read_window(client: Client, start: str | None = None, end: str | None = None
 
 
 def read_all(client: Client, from_year: int | None = None, today: date | None = None) -> list[dict]:
-    """Read every claim. Falls back to one year at a time for very large accounts."""
+    """Read every claim. Falls back to one year at a time for very large accounts.
+
+    Reading by year skips claims with no service date, and sets client.window to
+    the range of days that was read.
+    """
+    client.window = None
     if from_year is None:
         try:
             return read_window(client)
@@ -165,6 +177,8 @@ def read_all(client: Client, from_year: int | None = None, today: date | None = 
         if from_year is None and empty_run >= 3:
             break
         year -= 1
+    oldest = max(year, stop)  # the last year actually requested
+    client.window = (f"{oldest}-01-01", f"{this_year}-12-31")
     return list(claims.values())
 
 
@@ -187,8 +201,17 @@ def write_csv(claims: list[dict], path: str) -> None:
             writer.writerow([_cell(claim, column) for column in COLUMNS])
 
 
-def sync_sqlite(claims: list[dict], path: str, prune: bool = False) -> dict:
-    """Upsert claims by id. Returns counts of added, updated, unchanged and removed."""
+def sync_sqlite(
+    claims: list[dict],
+    path: str,
+    prune: bool = False,
+    window: tuple[str, str] | None = None,
+) -> dict:
+    """Upsert claims by id. Returns counts of added, updated, unchanged and removed.
+
+    With prune, stored claims missing from `claims` are deleted. If only a range of
+    days was read, pass it as `window`: claims outside it, or undated, are kept.
+    """
     db = sqlite3.connect(path)
     counts = {"added": 0, "updated": 0, "unchanged": 0, "removed": 0}
     try:
@@ -236,7 +259,16 @@ def sync_sqlite(claims: list[dict], path: str, prune: bool = False) -> dict:
                 )
             if prune:
                 keep = {c["id"] for c in claims}
-                for old in set(existing) - keep:
+                if window:
+                    in_scope = {
+                        row[0]
+                        for row in db.execute(
+                            "SELECT id FROM claims WHERE service_date BETWEEN ? AND ?", window
+                        )
+                    }
+                else:
+                    in_scope = set(existing)
+                for old in in_scope - keep:
                     db.execute("DELETE FROM claims WHERE id = ?", (old,))
                     counts["removed"] += 1
     finally:
@@ -275,11 +307,12 @@ def run(argv: list[str], environ=None, stdout=None, stderr=None, sleep=time.slee
     stderr = sys.stderr if stderr is None else stderr
     args = build_parser().parse_args(argv)
     key = args.key or environ.get("CLAIMFEED_KEY") or environ.get("CLAIMFEED_API_KEY")
+    key = key.strip() if key else key
     if not key:
         key = SAMPLE_KEY
         print(
             "claimfeed-sync: no API key given, using the published sample key (invented claims). "
-            "Set CLAIMFEED_API_KEY or use --key to read your own.",
+            "Set CLAIMFEED_KEY or use --key to read your own.",
             file=stderr,
         )
     client = Client(args.base_url, key, sleep=sleep)
@@ -289,7 +322,7 @@ def run(argv: list[str], environ=None, stdout=None, stderr=None, sleep=time.slee
             write_csv(claims, args.path)
             print(f"Wrote {len(claims)} claims to {args.path}", file=stderr)
         elif args.command == "sqlite":
-            c = sync_sqlite(claims, args.path, args.prune)
+            c = sync_sqlite(claims, args.path, args.prune, client.window)
             print(
                 f"{len(claims)} claims read: {c['added']} added, {c['updated']} updated, "
                 f"{c['unchanged']} unchanged, {c['removed']} removed ({args.path})",

@@ -11,6 +11,10 @@ requires-python = ">=3.10"
 license = { text = "MIT" }
 dependencies = []
 
+[project.urls]
+Homepage = "https://claimfeed.app"
+Documentation = "https://claimfeed.app/api.html"
+
 [project.scripts]
 claimfeed-sync = "claimfeed_sync:main"
 

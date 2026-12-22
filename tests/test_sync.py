@@ -75,7 +75,7 @@ class Handler(BaseHTTPRequestHandler):
         if "from_date" not in q and State.mode == "big":
             return self._send(400, {"error": {"code": "invalid_request", "message": "2,000 or more claims match. Read one year at a time with from_date and to_date."}})
         if "from_date" in q:
-            claims = [c for c in claims if q["from_date"] <= c["service_date"] <= q["to_date"]]
+            claims = [c for c in claims if c["service_date"] and q["from_date"] <= c["service_date"] <= q["to_date"]]
         size, page = int(q.get("page_size", 50)), int(q.get("page", 1))
         chunk = claims[(page - 1) * size : page * size]
         total = len(claims)
@@ -125,7 +125,8 @@ class TestCommands(FakeServerCase):
         path = os.path.join(self.tmp.name, "c.csv")
         code, _, _ = self.run_cli("csv", path, "--base-url", self.base, "--key", "k")
         self.assertEqual(code, 0)
-        rows = list(csv.DictReader(open(path, newline="")))
+        with open(path, newline="") as handle:
+            rows = list(csv.DictReader(handle))
         self.assertEqual(len(rows), 5)
         self.assertEqual(list(rows[0]), cs.COLUMNS)
         self.assertEqual(rows[0]["allowed"], "")
@@ -144,6 +145,7 @@ class TestCommands(FakeServerCase):
         _, _, err = self.run_cli(*args)
         self.assertIn("1 added, 1 updated, 4 unchanged", err)
         db = sqlite3.connect(path)
+        self.addCleanup(db.close)
         self.assertEqual(db.execute("select count(*) from claims").fetchone()[0], 6)
         self.assertEqual(db.execute("select status from claims where id='C-0000'").fetchone()[0], "Rejected")
 
@@ -154,6 +156,7 @@ class TestCommands(FakeServerCase):
         State.claims = State.claims[:3]
         self.run_cli(*args)
         db = sqlite3.connect(path)
+        self.addCleanup(db.close)
         self.assertEqual(db.execute("select count(*) from claims").fetchone()[0], 5)
         _, _, err = self.run_cli(*args, "--prune")
         self.assertIn("2 removed", err)
@@ -164,6 +167,18 @@ class TestCommands(FakeServerCase):
         code, out, _ = self.run_cli("json", "--base-url", self.base, "--key", "k")
         self.assertEqual(code, 0)
         self.assertEqual(len(out.splitlines()), 5)
+
+    def test_prune_by_year_keeps_claims_it_did_not_read(self):
+        path = os.path.join(self.tmp.name, "c.db")
+        args = ("sqlite", path, "--base-url", self.base, "--key", "k")
+        old = dict(make_claims(1, 2001)[0], id="OLD")
+        undated = dict(make_claims(1)[0], id="UNDATED", service_date=None)
+        State.claims = make_claims(3) + [old, undated]
+        self.run_cli(*args)
+        State.claims = State.claims[1:]  # one 2026 claim disappears
+        State.mode = "big"
+        _, _, err = self.run_cli(*args, "--prune")
+        self.assertIn("1 removed", err)
 
 
 class TestKeyAndErrors(FakeServerCase):
@@ -181,6 +196,11 @@ class TestKeyAndErrors(FakeServerCase):
         _, _, err = self.run_cli("json", "--base-url", self.base, env={"CLAIMFEED_KEY": "cfk_secret123", "CLAIMFEED_API_KEY": "cfk_other"})
         self.assertEqual(State.seen_auth[0], "Bearer cfk_secret123")
         self.assertNotIn("sample key", err)
+        self.assertNotIn("cfk_secret123", err)
+
+    def test_malformed_key_is_not_printed(self):
+        code, _, err = self.run_cli("json", "--base-url", self.base, "--key", "cfk_secret123\r\nx")
+        self.assertEqual(code, 1)
         self.assertNotIn("cfk_secret123", err)
 
     def test_401(self):

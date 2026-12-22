@@ -6,3 +6,6 @@ build/
 *.db
 claims.csv
 uv.lock
+.venv/
+.env
+*.jsonl

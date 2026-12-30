@@ -9,3 +9,5 @@ uv.lock
 .venv/
 .env
 *.jsonl
+node_modules/
+*.tgz

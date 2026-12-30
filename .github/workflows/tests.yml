@@ -21,3 +21,18 @@ jobs:
       # The tests use a fake server on localhost. No secrets, no calls to ClaimFeed.
       - run: python -m unittest discover -s tests -t .
       - run: pip install . && claimfeed-sync --version
+      - run: python -m unittest discover -s tests
+        working-directory: python
+        env: { PYTHONPATH: src }
+  javascript:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: [20, 26]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node-version }}
+      - run: npm test
+        working-directory: javascript

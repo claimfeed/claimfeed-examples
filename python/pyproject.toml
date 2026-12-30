@@ -1,0 +1,32 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "claimfeed"
+version = "0.1.0"
+description = "Read your own health insurance claims and EOB details from Python. Official ClaimFeed client."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "ClaimFeed", email = "hello@claimfeed.app" }]
+keywords = ["health insurance", "claims", "eob", "explanation of benefits", "api", "hsa", "personal finance"]
+classifiers = [
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Typing :: Typed",
+]
+dependencies = []
+
+[project.urls]
+Homepage = "https://claimfeed.app"
+Documentation = "https://claimfeed.app/api.html"
+Repository = "https://github.com/claimfeed/claimfeed-examples"
+
+[project.scripts]
+claimfeed = "claimfeed.__main__:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/claimfeed"]

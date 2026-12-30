@@ -1,0 +1,18 @@
+{
+  "name": "claimfeed",
+  "version": "0.1.0",
+  "description": "Read your own health insurance claims and EOB details from JavaScript. Official ClaimFeed client.",
+  "keywords": ["health insurance", "claims", "eob", "explanation of benefits", "api", "hsa", "personal finance"],
+  "homepage": "https://claimfeed.app",
+  "bugs": { "email": "hello@claimfeed.app" },
+  "repository": { "type": "git", "url": "git+https://github.com/claimfeed/claimfeed-examples.git", "directory": "javascript" },
+  "license": "MIT",
+  "author": "ClaimFeed <hello@claimfeed.app>",
+  "type": "module",
+  "exports": { ".": { "types": "./src/index.d.ts", "default": "./src/index.js" } },
+  "types": "./src/index.d.ts",
+  "bin": { "claimfeed": "src/cli.js" },
+  "files": ["src"],
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" }
+}

@@ -1,3 +1,9 @@
+# ClaimFeed clients and examples
+
+- [`python/`](python): the official Python package, `pip install claimfeed`
+- [`javascript/`](javascript): the official JavaScript package, `npm install claimfeed`
+- `claimfeed-sync`, below: an example program that keeps a copy of your claims
+
 # claimfeed-sync
 
 Copy your health insurance claims from [ClaimFeed](https://claimfeed.app) to a spreadsheet file, a SQLite database or JSON lines. ClaimFeed collects the claims your insurers show you and gives them back through a read-only JSON API. ClaimFeed is a paid service, $15 a year.

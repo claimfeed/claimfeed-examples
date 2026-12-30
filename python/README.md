@@ -2,7 +2,7 @@
 
 Read your own health insurance claims from Python: what was billed, what your plan paid and what you owe, with the services on each claim.
 
-[ClaimFeed](https://claimfeed.app) signs in to your insurer's website at your direction and keeps checking for new claims. It works with [more than 280 insurers](https://claimfeed.app/insurers), including many that run employer plans. It costs $15 a year.
+[ClaimFeed](https://claimfeed.app) signs in to your insurer's website at your direction and keeps checking for new claims. It works with [more than 270 insurers](https://claimfeed.app/insurers), including many that run employer plans. It costs $15 a year.
 
 This is the official client. It is read-only, has no dependencies and needs Python 3.10 or newer.
 
